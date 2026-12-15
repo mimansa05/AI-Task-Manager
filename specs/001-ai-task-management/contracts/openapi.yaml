@@ -1,0 +1,1281 @@
+openapi: 3.1.1
+info:
+  title: AI-Powered Task Management API
+  version: 1.0.0
+  license:
+    name: Apache 2.0
+    url: https://www.apache.org/licenses/LICENSE-2.0
+  description: >
+    Versioned REST API for personal task management, categories, Kanban board,
+    deadline notifications, consent-gated AI task recommendations, and productivity analytics.
+servers:
+  - url: /api/v1
+    description: Same-origin versioned API base path
+tags:
+  - name: Auth
+    description: Account registration, verification, sign-in, session refresh, and password recovery.
+  - name: Users
+    description: Authenticated user profile and preferences.
+  - name: Tasks
+    description: Owner-scoped personal task CRUD and filtering.
+  - name: Board
+    description: Fixed three-column Kanban board and status transitions.
+  - name: Categories
+    description: Owner-scoped task categories.
+  - name: Notifications
+    description: In-app deadline reminder notifications.
+  - name: Recommendations
+    description: Explicit AI disclosure, consent, and task recommendations.
+  - name: Analytics
+    description: Owner-scoped productivity metrics over selectable date ranges.
+paths:
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Register a new individual account
+      operationId: register
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '202':
+          description: Registration accepted; verification message dispatched if eligible
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+        '400':
+          $ref: '#/components/responses/ProblemBadRequest'
+        '429':
+          $ref: '#/components/responses/ProblemTooManyRequests'
+  /auth/verify-email:
+    post:
+      tags: [Auth]
+      summary: Verify account email using single-use token
+      operationId: verifyEmail
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TokenRequest'
+      responses:
+        '200':
+          description: Email verified
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+        '400':
+          $ref: '#/components/responses/ProblemBadRequest'
+  /auth/resend-verification:
+    post:
+      tags: [Auth]
+      summary: Request a new verification email
+      operationId: resendVerification
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailRequest'
+      responses:
+        '202':
+          description: Generic non-enumerating acceptance response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+        '429':
+          $ref: '#/components/responses/ProblemTooManyRequests'
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Sign in with verified email and password
+      operationId: login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Authenticated session created; refresh cookie set
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthSessionResponse'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          $ref: '#/components/responses/ProblemForbidden'
+        '429':
+          $ref: '#/components/responses/ProblemTooManyRequests'
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Rotate refresh cookie and issue a fresh JWT access token
+      operationId: refreshSession
+      security:
+        - RefreshCookie: []
+      responses:
+        '200':
+          description: Refreshed session
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthSessionResponse'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          $ref: '#/components/responses/ProblemForbidden'
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Revoke active refresh session and clear cookie
+      operationId: logout
+      security:
+        - RefreshCookie: []
+      responses:
+        '204':
+          description: Signed out
+        '403':
+          $ref: '#/components/responses/ProblemForbidden'
+  /auth/password-reset/request:
+    post:
+      tags: [Auth]
+      summary: Request password reset email (non-enumerating)
+      operationId: requestPasswordReset
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailRequest'
+      responses:
+        '202':
+          description: Generic non-enumerating acceptance response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+        '400':
+          $ref: '#/components/responses/ProblemBadRequest'
+        '429':
+          $ref: '#/components/responses/ProblemTooManyRequests'
+  /auth/password-reset/confirm:
+    post:
+      tags: [Auth]
+      summary: Reset password using valid single-use reset token
+      operationId: confirmPasswordReset
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordResetConfirmRequest'
+      responses:
+        '200':
+          description: Password updated and active sessions revoked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+        '400':
+          $ref: '#/components/responses/ProblemBadRequest'
+  /users/me:
+    get:
+      tags: [Users]
+      summary: Get current authenticated user profile
+      operationId: getCurrentUser
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Current user profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfileResponse'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+    patch:
+      tags: [Users]
+      summary: Update current user preferences such as IANA time zone
+      operationId: updateCurrentUser
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateUserProfileRequest'
+      responses:
+        '200':
+          description: Updated user profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfileResponse'
+        '400':
+          $ref: '#/components/responses/ProblemBadRequest'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+  /tasks:
+    get:
+      tags: [Tasks]
+      summary: List tasks owned by the current user
+      operationId: listTasks
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/TaskStatus'
+        - name: priority
+          in: query
+          schema:
+            $ref: '#/components/schemas/TaskPriority'
+        - name: categoryId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: uncategorized
+          in: query
+          schema:
+            type: boolean
+        - name: overdue
+          in: query
+          schema:
+            type: boolean
+        - name: q
+          in: query
+          schema:
+            type: string
+            maxLength: 200
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        '200':
+          description: Paginated task list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskPageResponse'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+    post:
+      tags: [Tasks]
+      summary: Create a task for the authenticated user
+      operationId: createTask
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTaskRequest'
+      responses:
+        '201':
+          description: Created task
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskResponse'
+        '400':
+          $ref: '#/components/responses/ProblemBadRequest'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '404':
+          $ref: '#/components/responses/ProblemNotFound'
+  /tasks/{taskId}:
+    parameters:
+      - name: taskId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Tasks]
+      summary: Get a single owned task
+      operationId: getTask
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Task details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskResponse'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '404':
+          $ref: '#/components/responses/ProblemNotFound'
+    patch:
+      tags: [Tasks]
+      summary: Update an owned task with optimistic concurrency check
+      operationId: updateTask
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateTaskRequest'
+      responses:
+        '200':
+          description: Updated task
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskResponse'
+        '400':
+          $ref: '#/components/responses/ProblemBadRequest'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '404':
+          $ref: '#/components/responses/ProblemNotFound'
+        '409':
+          $ref: '#/components/responses/ProblemConflict'
+    delete:
+      tags: [Tasks]
+      summary: Permanently delete an owned task
+      operationId: deleteTask
+      security:
+        - BearerAuth: []
+      responses:
+        '204':
+          description: Deleted
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '404':
+          $ref: '#/components/responses/ProblemNotFound'
+  /tasks/{taskId}/status:
+    parameters:
+      - name: taskId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    patch:
+      tags: [Board]
+      summary: Transition task status on the Kanban board
+      operationId: updateTaskStatus
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateTaskStatusRequest'
+      responses:
+        '200':
+          description: Updated task
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskResponse'
+        '400':
+          $ref: '#/components/responses/ProblemBadRequest'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '404':
+          $ref: '#/components/responses/ProblemNotFound'
+        '409':
+          $ref: '#/components/responses/ProblemConflict'
+  /board:
+    get:
+      tags: [Board]
+      summary: Retrieve Kanban board grouped into fixed To Do, In Progress, and Done columns
+      operationId: getBoard
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: categoryId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: priority
+          in: query
+          schema:
+            $ref: '#/components/schemas/TaskPriority'
+      responses:
+        '200':
+          description: Kanban board columns
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BoardResponse'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+  /categories:
+    get:
+      tags: [Categories]
+      summary: List user categories
+      operationId: listCategories
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Category list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CategoryResponse'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+    post:
+      tags: [Categories]
+      summary: Create a category
+      operationId: createCategory
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CategoryRequest'
+      responses:
+        '201':
+          description: Created category
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CategoryResponse'
+        '400':
+          $ref: '#/components/responses/ProblemBadRequest'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '409':
+          $ref: '#/components/responses/ProblemConflict'
+  /categories/{categoryId}:
+    parameters:
+      - name: categoryId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    patch:
+      tags: [Categories]
+      summary: Rename an owned category
+      operationId: updateCategory
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CategoryRequest'
+      responses:
+        '200':
+          description: Updated category
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CategoryResponse'
+        '400':
+          $ref: '#/components/responses/ProblemBadRequest'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '404':
+          $ref: '#/components/responses/ProblemNotFound'
+        '409':
+          $ref: '#/components/responses/ProblemConflict'
+    delete:
+      tags: [Categories]
+      summary: Delete an owned category and leave its tasks uncategorized
+      operationId: deleteCategory
+      security:
+        - BearerAuth: []
+      responses:
+        '204':
+          description: Deleted
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '404':
+          $ref: '#/components/responses/ProblemNotFound'
+  /notifications:
+    get:
+      tags: [Notifications]
+      summary: List in-app notifications for the current user
+      operationId: listNotifications
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: unreadOnly
+          in: query
+          schema:
+            type: boolean
+            default: false
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 30
+      responses:
+        '200':
+          description: Notification page with unread count
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationPageResponse'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+  /notifications/{notificationId}/read:
+    parameters:
+      - name: notificationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [Notifications]
+      summary: Mark a single notification as read
+      operationId: markNotificationRead
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Updated notification
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationResponse'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '404':
+          $ref: '#/components/responses/ProblemNotFound'
+  /notifications/read-all:
+    post:
+      tags: [Notifications]
+      summary: Mark all unread notifications for the current user as read
+      operationId: markAllNotificationsRead
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Count of marked notifications
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+  /ai/consent:
+    get:
+      tags: [Recommendations]
+      summary: Get AI disclosure and current user consent state
+      operationId: getAiConsent
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Consent state and disclosure text
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AiConsentResponse'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+    post:
+      tags: [Recommendations]
+      summary: Grant explicit AI consent for a disclosure version
+      operationId: grantAiConsent
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GrantAiConsentRequest'
+      responses:
+        '200':
+          description: Updated consent state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AiConsentResponse'
+        '400':
+          $ref: '#/components/responses/ProblemBadRequest'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+    delete:
+      tags: [Recommendations]
+      summary: Revoke AI consent and hide/remove prior recommendations
+      operationId: revokeAiConsent
+      security:
+        - BearerAuth: []
+      responses:
+        '204':
+          description: Consent revoked
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+  /ai/recommendations:
+    get:
+      tags: [Recommendations]
+      summary: Get latest stored AI recommendations when consent is active
+      operationId: getRecommendations
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Current recommendations
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecommendationRunResponse'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          $ref: '#/components/responses/ProblemForbidden'
+  /ai/recommendations/generate:
+    post:
+      tags: [Recommendations]
+      summary: Generate ranked AI task recommendations for consented user
+      operationId: generateRecommendations
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Generated recommendations
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecommendationRunResponse'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '403':
+          $ref: '#/components/responses/ProblemForbidden'
+        '503':
+          $ref: '#/components/responses/ProblemServiceUnavailable'
+  /ai/recommendations/items/{itemId}/dismiss:
+    parameters:
+      - name: itemId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [Recommendations]
+      summary: Dismiss a recommendation item without modifying the underlying task
+      operationId: dismissRecommendationItem
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Updated item
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecommendationItemResponse'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '404':
+          $ref: '#/components/responses/ProblemNotFound'
+  /ai/recommendations/items/{itemId}/select:
+    parameters:
+      - name: itemId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags: [Recommendations]
+      summary: Record that the user chose to act on a recommendation item
+      operationId: selectRecommendationItem
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Updated item
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecommendationItemResponse'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '404':
+          $ref: '#/components/responses/ProblemNotFound'
+  /analytics/summary:
+    get:
+      tags: [Analytics]
+      summary: Get productivity analytics summary for a date range (defaults to last 30 days)
+      operationId: getAnalyticsSummary
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: timeZone
+          in: query
+          schema:
+            type: string
+            maxLength: 64
+      responses:
+        '200':
+          description: Analytics summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnalyticsSummaryResponse'
+        '400':
+          $ref: '#/components/responses/ProblemBadRequest'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    RefreshCookie:
+      type: apiKey
+      in: cookie
+      name: ai_tm_refresh
+  responses:
+    ProblemBadRequest:
+      description: Validation or malformed request error
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    ProblemUnauthorized:
+      description: Missing, invalid, or expired authentication
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    ProblemForbidden:
+      description: Forbidden operation (e.g., unverified email, CSRF check, missing AI consent)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    ProblemNotFound:
+      description: Resource not found for the authenticated owner
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    ProblemConflict:
+      description: Optimistic version conflict or duplicate unique value
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    ProblemTooManyRequests:
+      description: Rate limit exceeded
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    ProblemServiceUnavailable:
+      description: External dependency unavailable
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+  schemas:
+    ProblemDetail:
+      type: object
+      required: [type, title, status]
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+        code:
+          type: string
+        correlationId:
+          type: string
+        errors:
+          type: object
+          additionalProperties:
+            type: string
+    MessageResponse:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+    RegisterRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 320
+        password:
+          type: string
+          minLength: 12
+          maxLength: 128
+        timeZone:
+          type: string
+          maxLength: 64
+          default: UTC
+    EmailRequest:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 320
+    TokenRequest:
+      type: object
+      required: [token]
+      properties:
+        token:
+          type: string
+          minLength: 16
+          maxLength: 256
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 320
+        password:
+          type: string
+          minLength: 1
+          maxLength: 128
+    PasswordResetConfirmRequest:
+      type: object
+      required: [token, newPassword]
+      properties:
+        token:
+          type: string
+          minLength: 16
+          maxLength: 256
+        newPassword:
+          type: string
+          minLength: 12
+          maxLength: 128
+    UserProfileResponse:
+      type: object
+      required: [id, email, timeZone, emailVerifiedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        timeZone:
+          type: string
+        emailVerifiedAt:
+          type: [string, 'null']
+          format: date-time
+    UpdateUserProfileRequest:
+      type: object
+      required: [timeZone]
+      properties:
+        timeZone:
+          type: string
+          maxLength: 64
+    AuthSessionResponse:
+      type: object
+      required: [accessToken, expiresInSeconds, user]
+      properties:
+        accessToken:
+          type: string
+        expiresInSeconds:
+          type: integer
+        user:
+          $ref: '#/components/schemas/UserProfileResponse'
+    TaskPriority:
+      type: string
+      enum: [LOW, MEDIUM, HIGH]
+    TaskStatus:
+      type: string
+      enum: [TO_DO, IN_PROGRESS, DONE]
+    CreateTaskRequest:
+      type: object
+      required: [title]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        details:
+          type: [string, 'null']
+          maxLength: 5000
+        dueAt:
+          type: [string, 'null']
+          format: date-time
+        dueTimeZone:
+          type: [string, 'null']
+          maxLength: 64
+        priority:
+          $ref: '#/components/schemas/TaskPriority'
+        status:
+          $ref: '#/components/schemas/TaskStatus'
+        categoryId:
+          type: [string, 'null']
+          format: uuid
+    UpdateTaskRequest:
+      type: object
+      required: [version]
+      properties:
+        version:
+          type: integer
+          minimum: 0
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        details:
+          type: [string, 'null']
+          maxLength: 5000
+        clearDetails:
+          type: boolean
+        dueAt:
+          type: [string, 'null']
+          format: date-time
+        clearDueAt:
+          type: boolean
+        dueTimeZone:
+          type: [string, 'null']
+          maxLength: 64
+        priority:
+          $ref: '#/components/schemas/TaskPriority'
+        status:
+          $ref: '#/components/schemas/TaskStatus'
+        categoryId:
+          type: [string, 'null']
+          format: uuid
+        clearCategory:
+          type: boolean
+    UpdateTaskStatusRequest:
+      type: object
+      required: [status, version]
+      properties:
+        status:
+          $ref: '#/components/schemas/TaskStatus'
+        version:
+          type: integer
+          minimum: 0
+    TaskResponse:
+      type: object
+      required: [id, title, priority, status, overdue, createdAt, updatedAt, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        categoryId:
+          type: [string, 'null']
+          format: uuid
+        categoryName:
+          type: [string, 'null']
+        title:
+          type: string
+        details:
+          type: [string, 'null']
+        dueAt:
+          type: [string, 'null']
+          format: date-time
+        dueTimeZone:
+          type: [string, 'null']
+        priority:
+          $ref: '#/components/schemas/TaskPriority'
+        status:
+          $ref: '#/components/schemas/TaskStatus'
+        overdue:
+          type: boolean
+        completedAt:
+          type: [string, 'null']
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        version:
+          type: integer
+    TaskPageResponse:
+      type: object
+      required: [items, page, size, totalElements, totalPages]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TaskResponse'
+        page:
+          type: integer
+        size:
+          type: integer
+        totalElements:
+          type: integer
+        totalPages:
+          type: integer
+    BoardResponse:
+      type: object
+      required: [columns, categories]
+      properties:
+        columns:
+          type: object
+          required: [TO_DO, IN_PROGRESS, DONE]
+          properties:
+            TO_DO:
+              type: array
+              items:
+                $ref: '#/components/schemas/TaskResponse'
+            IN_PROGRESS:
+              type: array
+              items:
+                $ref: '#/components/schemas/TaskResponse'
+            DONE:
+              type: array
+              items:
+                $ref: '#/components/schemas/TaskResponse'
+        categories:
+          type: array
+          items:
+            $ref: '#/components/schemas/CategoryResponse'
+    CategoryRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 60
+    CategoryResponse:
+      type: object
+      required: [id, name, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    NotificationResponse:
+      type: object
+      required: [id, taskId, taskTitle, kind, scheduledAt, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        taskId:
+          type: string
+          format: uuid
+        taskTitle:
+          type: string
+        kind:
+          type: string
+          enum: [BEFORE_24_HOURS, AT_DEADLINE]
+        scheduledAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        readAt:
+          type: [string, 'null']
+          format: date-time
+    NotificationPageResponse:
+      type: object
+      required: [items, unreadCount, page, size, totalElements, totalPages]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/NotificationResponse'
+        unreadCount:
+          type: integer
+        page:
+          type: integer
+        size:
+          type: integer
+        totalElements:
+          type: integer
+        totalPages:
+          type: integer
+    AiConsentResponse:
+      type: object
+      required: [consented, disclosureVersion, disclosureSummary, disclosedFields]
+      properties:
+        consented:
+          type: boolean
+        disclosureVersion:
+          type: string
+        disclosureSummary:
+          type: string
+        disclosedFields:
+          type: array
+          items:
+            type: string
+        consentedAt:
+          type: [string, 'null']
+          format: date-time
+        revokedAt:
+          type: [string, 'null']
+          format: date-time
+    GrantAiConsentRequest:
+      type: object
+      required: [disclosureVersion]
+      properties:
+        disclosureVersion:
+          type: string
+          minLength: 1
+          maxLength: 32
+    RecommendationItemResponse:
+      type: object
+      required: [id, taskId, taskTitle, rank, reason]
+      properties:
+        id:
+          type: string
+          format: uuid
+        taskId:
+          type: string
+          format: uuid
+        taskTitle:
+          type: string
+        taskPriority:
+          $ref: '#/components/schemas/TaskPriority'
+        taskStatus:
+          $ref: '#/components/schemas/TaskStatus'
+        taskDueAt:
+          type: [string, 'null']
+          format: date-time
+        rank:
+          type: integer
+        reason:
+          type: string
+        dismissedAt:
+          type: [string, 'null']
+          format: date-time
+        selectedAt:
+          type: [string, 'null']
+          format: date-time
+    RecommendationRunResponse:
+      type: object
+      required: [resultState, items]
+      properties:
+        runId:
+          type: [string, 'null']
+          format: uuid
+        consentDisclosureVersion:
+          type: [string, 'null']
+        generatedAt:
+          type: [string, 'null']
+          format: date-time
+        resultState:
+          type: string
+          enum: [READY, EMPTY_ELIGIBLE_TASKS, NOT_GENERATED]
+        message:
+          type: [string, 'null']
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/RecommendationItemResponse'
+    AnalyticsSummaryResponse:
+      type: object
+      required:
+        - from
+        - to
+        - timeZone
+        - tasksCreated
+        - tasksCompleted
+        - tasksDueInRange
+        - tasksDueCompletedByEnd
+        - completionRateAvailable
+        - overdueTasks
+      properties:
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        timeZone:
+          type: string
+        tasksCreated:
+          type: integer
+        tasksCompleted:
+          type: integer
+        tasksDueInRange:
+          type: integer
+        tasksDueCompletedByEnd:
+          type: integer
+        completionRate:
+          type: [number, 'null']
+          format: double
+        completionRateAvailable:
+          type: boolean
+        overdueTasks:
+          type: integer

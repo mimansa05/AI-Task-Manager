@@ -15,10 +15,10 @@ introducing a message broker at the specified 100-concurrent-user scale.
 
 ## Technical Context
 
-**Language/Version**: Java 25 LTS; TypeScript for the React client.
+**Language/Version**: Java 21 LTS (approved fallback per `research.md` matching installed JDK 21); TypeScript for the React client.
 
-**Primary Dependencies**: Spring Boot 4.2.x; Spring MVC, Security, Validation, Data
-JPA, OAuth2 Resource Server/Jose, and Mail as needed; Flyway; PostgreSQL JDBC driver.
+**Primary Dependencies**: Spring Boot 4.1.0; Spring MVC, Security, Validation, Data
+JPA, OAuth2 Resource Server/Jose, and Mail; Flyway; PostgreSQL JDBC driver.
 Frontend: React, Vite, React Router, Vitest, React Testing Library. Use native `fetch`
 for REST calls; do not add a global state library without a demonstrated need.
 
@@ -144,9 +144,15 @@ cookie and cross-origin policy.
    internal user identifier. Revocation prevents future calls and hides stored
    recommendations.
 
-Token lifetimes, password length limits, and rate-limit thresholds must be set as
-security configuration before implementation; they are not product values specified
-by the feature spec.
+### Approved Security, Provider, and Operational Configuration (T009, T010, T072, T086)
+
+- **Security configuration (T009)**: Passwords require 12–128 characters (Argon2id). Access JWT lifetime is 15 minutes (`app.security.jwt.access-ttl=PT15M`); refresh token lifetime is 7 days (`app.security.jwt.refresh-ttl=P7D`); email verification token lifetime is 24 hours; password reset token lifetime is 1 hour. Rate limits default to 10 login attempts / 15 minutes and 5 password-reset requests / 15 minutes (configurable via `app.security.rate-limit.*`).
+- **Transactional email provider (T010)**: Vendor binding is explicitly deferred behind the application `EmailGateway` port. Production/dev uses Spring Mail (`JavaMailSender`) over TLS/STARTTLS SMTP configured via environment variables (`MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`); tests use an in-memory capture adapter. Outbox delivery uses bounded exponential backoff (max 5 attempts), dedupe keys, AES-GCM encrypted `protected_payload` purged after `SENT` (retention: token-bearing payloads purged immediately on send, outbox metadata retained 30 days), and logs only non-sensitive `last_error_code` values (never addresses, tokens, or task titles).
+- **AI provider (T072)**: Vendor binding is explicitly deferred behind the application `AiRecommendationGateway` port, implemented via `java.net.http.HttpClient` against an OpenAI-compatible Chat Completions endpoint (`AI_BASE_URL`, `AI_API_KEY`, `AI_MODEL`, `AI_TIMEOUT`), disabled when unconfigured and always gated by active `AiConsent`. Only consented fields (`taskId`, `title`, `details`, `priority`, `status`, `dueAt`, `isOverdue`) are transmitted; no email address, user ID, or account metadata is sent, and neither prompts nor provider payloads are stored or logged.
+- **Concurrent edits & operational SLAs (T086)**: Optimistic `version` mismatches return `409 Conflict` (`ProblemDetail`) with reload/retry guidance in the UI. Availability, backup retention, RPO/RTO, and alert-threshold SLAs are explicitly deferred to pre-release operations sign-off; readiness probes and non-sensitive Micrometer metrics (`api latency`, `reminder lag`, `email failures`, `ai errors`) are included.
+
+Token lifetimes, password length limits, and rate-limit thresholds are externalized
+in `application.yml` and profile overrides.
 
 ### Persistence and Data Model
 

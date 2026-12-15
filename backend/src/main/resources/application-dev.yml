@@ -1,0 +1,16 @@
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/ai_task_manager}
+    username: ${DB_USERNAME:ai_task_manager}
+    password: ${DB_PASSWORD:localdev_change_me}
+
+app:
+  security:
+    jwt:
+      secret: ${JWT_SIGNING_SECRET:dev-only-jwt-signing-secret-must-be-at-least-32-bytes}
+    cookie:
+      secure: false
+  crypto:
+    outbox-encryption-key: ${OUTBOX_ENCRYPTION_KEY:dev-only-outbox-key-32-bytes-min}
+  email:
+    enabled: ${EMAIL_DELIVERY_ENABLED:false}

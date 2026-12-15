@@ -18,6 +18,17 @@
 - Q: Which delivery channels and timing should deadline reminders use in the first release? → A: In-app and email reminders 24 hours before and at the deadline.
 - Q: How many simultaneous users should the first release support while keeping 95% of task-list and board views under 2 seconds? → A: 100 simultaneous users.
 
+### Session 2026-12-15 (Approved Implementation Decisions)
+
+- **Task initial status (T008)**: New tasks default to `TO_DO` when `status` is omitted.
+- **Field-size & range limits (T008)**: Task `title` max 200 characters (trimmed non-blank); task `details` max 5,000 characters; category `name` max 60 characters (trimmed non-blank); analytics selectable range max 366 days.
+- **Category-name collision (T008)**: Category names are trimmed and unique case-insensitively (`normalized_name`) per owner; creating or renaming to a duplicate returns `409 Conflict`.
+- **Administrative roles (T008)**: Explicitly out of scope; all accounts are single-role individual owners.
+- **Unverified-account access mode (T008)**: Unverified accounts are blocked from signing in and cannot access any protected `/api/v1` task, category, board, notification, recommendation, or analytics endpoints until verified.
+- **Password & token policy (T009)**: Passwords require 12–128 characters. Access JWT lifetime is 15 minutes; rotating refresh token lifetime is 7 days; email verification token lifetime is 24 hours; password reset token lifetime is 1 hour. Successful password reset invalidates all active refresh sessions and outstanding reset tokens.
+- **Auth rate limits (T009)**: Configurable per-IP/account limits (default 10 login attempts / 15 minutes, 5 password-reset requests / 15 minutes) returning `429 Too Many Requests` with `Retry-After`.
+- **Concurrent edits & production SLOs (T086)**: Stale optimistic-version task updates return `409 Conflict` with a reload/retry prompt in the UI. Availability, backup retention, RPO/RTO, and operational alert thresholds are explicitly deferred to pre-release operations sign-off.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Create an account and securely access tasks (Priority: P1)

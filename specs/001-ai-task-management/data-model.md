@@ -50,8 +50,8 @@ principal, never a request body, supplies that value.
 |---|---|---|
 | `id` | UUID | Primary key. |
 | `owner_id` | UUID | Required FK to `User`; part of composite unique key. |
-| `name` | VARCHAR | Required, trimmed label. |
-| `normalized_name` | VARCHAR | Proposed case-normalized uniqueness key within one owner. |
+| `name` | VARCHAR(60) | Required, trimmed label (1–60 characters). |
+| `normalized_name` | VARCHAR(60) | Case-folded, trimmed uniqueness key within one owner (`409 Conflict` on collision). |
 | `created_at`, `updated_at` | TIMESTAMPTZ | Category metadata. |
 
 ### Task
@@ -61,12 +61,12 @@ principal, never a request body, supplies that value.
 | `id` | UUID | Primary key; unique with `owner_id` for same-owner foreign keys. |
 | `owner_id` | UUID | Required FK to `User`; never client-authoritative. |
 | `category_id` | UUID, nullable | Same-owner FK to `Category`; set null on category deletion. |
-| `title` | TEXT | Required and non-blank after trimming. API length limit remains to be set. |
-| `details` | TEXT, nullable | Optional user-authored task content. |
+| `title` | VARCHAR(200) | Required and non-blank after trimming (1–200 characters). |
+| `details` | TEXT, nullable | Optional user-authored task content (max 5,000 characters). |
 | `due_at` | TIMESTAMPTZ, nullable | Deadline instant; reminder calculation uses this value. |
 | `due_time_zone` | VARCHAR(64), nullable | IANA zone captured when a deadline is entered. |
-| `priority` | ENUM/CHECK | `LOW`, `MEDIUM`, or `HIGH`. |
-| `status` | ENUM/CHECK | `TO_DO`, `IN_PROGRESS`, or `DONE`; no custom values. |
+| `priority` | ENUM/CHECK | `LOW`, `MEDIUM`, or `HIGH` (defaults to `MEDIUM` when omitted). |
+| `status` | ENUM/CHECK | `TO_DO`, `IN_PROGRESS`, or `DONE` (defaults to `TO_DO`); no custom values. |
 | `completed_at` | TIMESTAMPTZ, nullable | Set while status is `DONE`; cleared if reopened. |
 | `created_at`, `updated_at` | TIMESTAMPTZ | Creation and latest update. |
 | `version` | INTEGER | Optimistic concurrency version; increment on each edit. |
@@ -199,7 +199,4 @@ in `DONE` by the end of the range; return no percentage when the denominator is 
 - Only an active consent record permits an AI provider call. The exact disclosure
   version is persisted with the consent and recommendation run.
 
-**Open validation detail**: The specification does not set maximum title, details,
-category-name, password, or analytics date-range sizes. Establish safe request limits
-before implementation and treat them as input-validation limits, not new business
-rules.
+**Approved validation limits**: Task `title` 1–200 chars, task `details` max 5,000 chars, category `name` 1–60 chars (unique case-insensitively per owner), password 12–128 chars, analytics date range max 366 days.
