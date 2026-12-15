@@ -128,15 +128,24 @@ async function parseResponse<T>(response: Response): Promise<ApiResult<T>> {
     return { ok: true, data: JSON.parse(text) as T };
   }
 
+  const fallbackDetail =
+    response.status === 502 || response.status === 503 || response.status === 504
+      ? 'Backend service is unavailable. Ensure the backend server is running and try again.'
+      : `The request could not be completed (HTTP ${response.status}).`;
+
   const fallback: ApiProblemError = {
     title: response.statusText || 'Request failed',
     status: response.status,
-    detail: 'The request could not be completed.',
+    detail: fallbackDetail,
     code: 'HTTP_' + response.status,
   };
 
   try {
-    const body = (await response.json()) as Partial<ApiProblemError>;
+    const text = await response.text();
+    if (!text) {
+      return { ok: false, error: fallback };
+    }
+    const body = JSON.parse(text) as Partial<ApiProblemError>;
     return {
       ok: false,
       error: {

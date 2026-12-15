@@ -64,7 +64,7 @@ class ReminderWorkerTest extends IntegrationTestBase {
 
         reminderWorker.processDueRemindersAt(now.plusSeconds(10));
         reminderWorker.processDueRemindersAt(now.plusSeconds(15));
-        outboxDispatcher.dispatchPending();
+        outboxDispatcher.dispatchPendingAt(now.plusSeconds(20));
 
         var page = notificationRepository.findByOwner(ownerId, false, 0, 20);
         assertThat(page.items()).hasSize(1);

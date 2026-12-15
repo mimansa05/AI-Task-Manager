@@ -35,6 +35,9 @@ public class EmailOutboxDispatcher {
     private final Duration initialBackoff;
     private final OperationalMetrics metrics;
 
+    @Value("${app.reminders.worker-enabled:true}")
+    private boolean workerEnabled = true;
+
     public EmailOutboxDispatcher(
             EmailOutboxRepositoryPort outboxRepository,
             OutboxPayloadCryptoPort payloadCrypto,
@@ -65,11 +68,17 @@ public class EmailOutboxDispatcher {
 
     @Scheduled(fixedDelayString = "${app.reminders.poll-interval-ms:30000}")
     public void scheduledDispatch() {
+        if (!workerEnabled) {
+            return;
+        }
         dispatchPending();
     }
 
     public int dispatchPending() {
-        Instant now = clock.instant();
+        return dispatchPendingAt(clock.instant());
+    }
+
+    public int dispatchPendingAt(Instant now) {
         List<EmailOutbox> claimed = outboxRepository.claimDueEntries(now, 50);
         int sentCount = 0;
         for (EmailOutbox entry : claimed) {

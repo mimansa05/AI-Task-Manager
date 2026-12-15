@@ -17,6 +17,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.web.client.DefaultResponseErrorHandler;
 import org.springframework.web.client.RestTemplate;
 
@@ -38,7 +39,7 @@ class CrossUserPrivacySecurityTest extends IntegrationTestBase {
     @BeforeEach
     void setUp() {
         emailCapture.clear();
-        rest = new RestTemplate();
+        rest = new RestTemplate(new JdkClientHttpRequestFactory());
         rest.setErrorHandler(new DefaultResponseErrorHandler() {
             @Override
             public boolean hasError(org.springframework.http.client.ClientHttpResponse response) {

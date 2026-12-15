@@ -1,10 +1,11 @@
 package com.aitaskmanager.support;
 
+import org.junit.jupiter.api.condition.EnabledIf;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.test.context.ActiveProfiles;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.DockerClientFactory;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /**
@@ -12,10 +13,36 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
-@Testcontainers(disabledWithoutDocker = true)
+@EnabledIf("isDockerAvailable")
 public abstract class IntegrationTestBase {
 
-    @Container
-    @ServiceConnection
-    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17-alpine");
+    private static final boolean DOCKER_AVAILABLE = detectDockerAvailability();
+    static final PostgreSQLContainer POSTGRES = DOCKER_AVAILABLE ? startSingletonPostgres() : null;
+
+    static boolean isDockerAvailable() {
+        return DOCKER_AVAILABLE;
+    }
+
+    @DynamicPropertySource
+    static void registerDatasourceProperties(DynamicPropertyRegistry registry) {
+        if (POSTGRES != null) {
+            registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+            registry.add("spring.datasource.username", POSTGRES::getUsername);
+            registry.add("spring.datasource.password", POSTGRES::getPassword);
+        }
+    }
+
+    private static boolean detectDockerAvailability() {
+        try {
+            return DockerClientFactory.instance().isDockerAvailable();
+        } catch (Throwable ex) {
+            return false;
+        }
+    }
+
+    private static PostgreSQLContainer startSingletonPostgres() {
+        PostgreSQLContainer container = new PostgreSQLContainer("postgres:17-alpine");
+        container.start();
+        return container;
+    }
 }
